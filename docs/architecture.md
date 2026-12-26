@@ -102,3 +102,9 @@ Local verification covers parsing and provenance, atomic ingestion and rollback,
 - [Codex plugin packaging](https://developers.openai.com/plugins/build/plugins)
 - [Copyright Office: ideas versus expression](https://www.copyright.gov/circs/circ33.pdf)
 - [Copyright Office: fair use](https://www.copyright.gov/fair-use/)
+
+## Library selection and failure boundaries
+
+An absolute path identifies a library for the same OS owner across working directories. The CLI requires a selection even for inspection. Only init may create a missing library. Python callers must supply a path for storage and can require an existing database with initialize(create=False). A path is a selector, not proof of intent. Inspect doctor and list before mutations. Keep separate permissions and directories for unrelated material. Rights metadata records a declaration and does not enforce content classification.
+
+The local-only embedding setting prevents model acquisition. Retrieval can expose passages and paths through stdout and persists a private session. A hosted reader is a separate disclosure. A session hash binds inputs, not reviewer identity. Review budgeting includes the proposal. Cancellation waits for native inference before releasing the device lock, and subprocess cleanup covers descendants that may hold pipes open.

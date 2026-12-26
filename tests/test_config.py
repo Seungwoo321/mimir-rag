@@ -41,8 +41,8 @@ def test_secrets_do_not_appear_in_serialization_or_repr() -> None:
 def test_environment_provider_defaults_and_invalid_input(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIMIR_SYNTHESIS_PROVIDER", "anthropic")
     monkeypatch.delenv("MIMIR_SYNTHESIS_MODEL", raising=False)
-    assert Settings.from_env().synthesis_model == "claude-haiku-4-5-20251001"
     monkeypatch.setenv("MIMIR_DB_PATH", "~/mimir-test/library.sqlite3")
+    assert Settings.from_env().synthesis_model == "claude-haiku-4-5-20251001"
     assert Settings.from_env().db_path == Path.home() / "mimir-test" / "library.sqlite3"
     monkeypatch.setenv("MIMIR_EMBEDDING_DIMENSIONS", "invalid-secret-like-input")
     with pytest.raises(ConfigurationError) as error:
@@ -73,3 +73,12 @@ def test_local_default_is_pinned_and_openai_configuration_is_rejected() -> None:
 def test_non_claude_synthesis_model_is_rejected(field: str) -> None:
     with pytest.raises(ValidationError):
         Settings.model_validate({field: "gpt-4.1-mini"})
+
+
+def test_storage_requires_explicit_library():
+    from mimir_rag.vector_store import VectorStore
+
+    with pytest.raises(ConfigurationError):
+        VectorStore(Settings())
+    with pytest.raises(ValidationError):
+        Settings(db_path=Path("relative"))

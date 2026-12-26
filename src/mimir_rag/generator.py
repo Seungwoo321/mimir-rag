@@ -229,8 +229,8 @@ class Generator:
             payload = self._payload(question, candidate)
             synthesis_cost = self._request_cost(INTERNAL_SYSTEM_PROMPT, payload, schema)
             review_cost = self._request_cost(SELF_REFLECTION_PROMPT, payload, review_schema)
-            # The review adds the structured proposal to the same evidence envelope.
-            review_cost += self.settings.max_answer_tokens + 32
+            proposal_budget = self.settings.max_answer_tokens + 32
+            review_cost += proposal_budget
             if max(synthesis_cost, review_cost) <= self.settings.context_token_budget:
                 selected = candidate
         return selected

@@ -217,7 +217,7 @@ async def test_corrupt_persisted_vector_is_rejected(tmp_path: Path) -> None:
         await store.search("source", [1, 0, 0])
 
 
-@pytest.mark.parametrize("kind", ["future", "missing-meta", "corrupt", "incomplete"])
+@pytest.mark.parametrize("kind", ["future", "missing-meta", "corrupt", "incomplete", "foreign-wal"])
 async def test_unknown_database_is_preserved_before_wal_or_chmod(tmp_path: Path, kind: str) -> None:
     settings = settings_for(tmp_path)
     settings.db_path.parent.mkdir(mode=0o700)
@@ -229,6 +229,14 @@ async def test_unknown_database_is_preserved_before_wal_or_chmod(tmp_path: Path,
                 conn.execute("UPDATE library_meta SET value='999' WHERE key='schema_version'")
             else:
                 conn.execute("DELETE FROM library_meta WHERE key='embedding_fingerprint'")
+    elif kind == "foreign-wal":
+        foreign = sqlite3.connect(settings.library)
+        foreign.execute("PRAGMA journal_mode=WAL")
+        foreign.execute("CREATE TABLE unrelated(value TEXT)")
+        foreign.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        foreign.close()
+        for suffix in ("-wal", "-shm"):
+            await asyncio.to_thread(Path(f"{settings.library}{suffix}").unlink, missing_ok=True)
     elif kind == "incomplete":
         with sqlite3.connect(settings.db_path) as conn:
             conn.execute("CREATE TABLE documents(id TEXT)")
@@ -240,6 +248,8 @@ async def test_unknown_database_is_preserved_before_wal_or_chmod(tmp_path: Path,
     with pytest.raises(StoreError):
         await VectorStore(settings).initialize()
     assert settings.db_path.read_bytes() == before
+    if kind == "foreign-wal":
+        assert list(settings.library.parent.iterdir()) == [settings.library]
     assert stat.S_IMODE(settings.db_path.stat().st_mode) == mode
 
 

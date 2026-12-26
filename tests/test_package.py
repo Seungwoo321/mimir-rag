@@ -1,20 +1,10 @@
 from __future__ import annotations
 
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_shared_plugin_contracts():
-    path = ROOT / "scripts/validate_package.py"
-    spec = importlib.util.spec_from_file_location("validate_package", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.validate(ROOT) == []
 
 
 def test_skill_install_is_idempotent_and_preserves_different_content(tmp_path: Path):

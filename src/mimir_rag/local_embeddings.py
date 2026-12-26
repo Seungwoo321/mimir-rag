@@ -10,8 +10,6 @@ from .errors import ProviderError
 
 
 class LocalEmbeddingEngine:
-    """Pinned, local E5 inference covering every content token through bounded windows."""
-
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._lock = asyncio.Lock()
@@ -62,7 +60,6 @@ class LocalEmbeddingEngine:
             try:
                 return await asyncio.shield(task)
             except asyncio.CancelledError:
-                # Hold the lock until native inference stops to prevent overlapping device work.
                 while not task.done():
                     try:
                         await asyncio.shield(task)

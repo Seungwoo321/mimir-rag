@@ -5,6 +5,10 @@ description: Ingest authorized PDF, text or Markdown into a personal local libra
 
 Use the shared `mimir-rag` CLI for Claude Code and Codex. Embeddings run locally with pinned multilingual E5 weights. Initial setup may download model files; source text is not uploaded for embedding. The plugin invokes no OpenAI models. Do not select an OpenAI model or introduce OpenAI credentials. Default synthesis uses the installed authenticated Claude Code executable in two isolated tool-less calls. This remains the generation path when invoked from Codex: never ask an OpenAI host model to synthesize or review library answers.
 
+Require an explicit absolute MIMIR_DB_PATH or place the user's literal --db path before every command, including review and verify. Use init only for intentional creation. Never infer a library, switch databases or search the web on failure or abstention. Keep account data and personal records out of shared libraries and queries. Distinguish literature, empirical tests and personal outcomes.
+
+For offline work require cached weights and MIMIR_EMBEDDING_LOCAL_FILES_ONLY=true. Use retrieve in a local terminal. Host-visible evidence may leave the device. Do not ingest, expose evidence to a host or send questions, passages, metadata or proposals for synthesis/review without the relevant permission. A local-only request excludes default ask.
+
 Run `mimir-rag doctor` to inspect setup. If the CLI is absent, follow the repository installation instructions. Never guess credentials or bypass model/cache errors.
 
 - Ingest: `mimir-rag ingest <path> --title <title> --author <author>`. Supply only metadata established by the user or source. Use `--rights` for a permission/license note.

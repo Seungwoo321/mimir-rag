@@ -37,10 +37,12 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11 or newer. Install t
 ```bash
 uv tool install git+https://github.com/Seungwoo321/mimir-rag.git
 mimir-rag --version
+export MIMIR_DB_PATH="$HOME/.local/share/mimir-rag/library.sqlite3"
+mimir-rag init
 mimir-rag doctor
 ```
 
-`doctor` checks local setup and reports whether keys are present without printing them or calling a provider. It initializes the selected library if necessary. If `mimir-rag` is missing from your `PATH`, run `uv tool update-shell` and open a new shell.
+`doctor` checks local setup and reports whether keys are present without printing them or calling a provider. Only `init` creates a database. Skip it for an existing library. Confirm the selected path in `doctor` before use. If `mimir-rag` is missing from your `PATH`, run `uv tool update-shell` and open a new shell.
 
 No API key is needed for ingestion or retrieval. Default synthesized answers require the `claude` executable and an authenticated Claude Code installation; run `claude` and complete its supported login setup. This uses your existing Claude Code access rather than a separately configured API key. The first operation needs access to download model weights; subsequent inference can use the cached model offline. Set `MIMIR_EMBEDDING_LOCAL_FILES_ONLY=true` to require an existing cache.
 
@@ -59,7 +61,7 @@ author: Example Author
 EOF
 
 mimir-rag ingest ./feedback-notes.md --rights "Original demonstration text"
-mimir-rag ask -- "How are feedback loops and control theory related?"
+mimir-rag retrieve --json -- "How are feedback loops and control theory related?"
 mimir-rag list
 mimir-rag graph
 ```
@@ -157,11 +159,16 @@ mimir-rag delete YOUR_DOCUMENT_ID
 
 Use the document ID returned by `ingest` or `list`. Verified JSON answers include `markdown`, `abstained`, `source_ids`, and `reason`; explicit agent-mode ask returns an evidence session until verification. The CLI also accepts literal `/ingest` and `/ask` aliases. Ask exit codes are `0` for an accepted answer or an explicit agent-mode evidence session, `3` for abstention, and `2` for an actionable error. Passing the entire question after `--` also supports questions starting with a hyphen.
 
-The default library is `$XDG_DATA_HOME/mimir-rag/library.sqlite3`, or `~/.local/share/mimir-rag/library.sqlite3` when `XDG_DATA_HOME` is unset. Select another library with `MIMIR_DB_PATH` or the global `--db` option, placed before the command:
+Select one absolute path in each workspace. The global `--db` before the command overrides `MIMIR_DB_PATH`, including when the override is invalid. Relative paths and parent traversal are rejected. Missing selection or a missing library stops the command. For upgrades, explicitly select the old `$XDG_DATA_HOME/mimir-rag/library.sqlite3` or `$HOME/.local/share/mimir-rag/library.sqlite3` if previously used. No copy, migration or re-index is needed.
+
+With the same owner and cached model, use either spelling from independent directories. Keep the original source at its indexed location.
 
 ```bash
-mimir-rag --db "$HOME/.local/share/mimir-rag-research/library.sqlite3" list
+MIMIR_EMBEDDING_LOCAL_FILES_ONLY=true mimir-rag retrieve --json -- "What is feedback?"
+MIMIR_EMBEDDING_LOCAL_FILES_ONLY=true mimir-rag --db "$MIMIR_DB_PATH" retrieve --json -- "What is feedback?"
 ```
+
+Run these in a local terminal to keep evidence off a hosted agent. Retrieval writes a private evidence session and returns passages, metadata and local URIs. A host reading that output may transmit it. The cache flag controls embedding only. Default `ask` sends the question, selected passages and metadata for synthesis, then the proposal and evidence for review. Obtain permission first. Keep account details, private trades and journals out of shared sources and queries. Literature can explain an indicator. Claims about market behavior require separate empirical evidence and personal results require the owner's separate records. Stop on missing evidence or offline failure without switching libraries or searching the web.
 
 - Re-ingesting the same canonical file path updates one document identity. Changed source content, extracted text or citation coordinates, metadata, or chunk settings produce a complete replacement generation.
 - A source moved to another path has a new identity; delete the old indexed document if you no longer need it.
@@ -177,7 +184,7 @@ The supported embedding model is `intfloat/multilingual-e5-small`, pinned to rev
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `MIMIR_DB_PATH` | XDG data directory | Select the local library |
+| `MIMIR_DB_PATH` | required unless --db is given | Absolute library path |
 | `MIMIR_EMBEDDING_MODEL` | `intfloat/multilingual-e5-small` | Supported pinned local encoder |
 | `MIMIR_EMBEDDING_REVISION` | `614241f622f53c4eeff9890bdc4f31cfecc418b3` | Immutable weights revision |
 | `MIMIR_EMBEDDING_DIMENSIONS` | `384` | Must match the encoder and library |
@@ -250,20 +257,6 @@ Abstractive output, concept mapping, and bounded copying reduce reproduced expre
 
 ## Development and reference
 
-```bash
-git clone https://github.com/Seungwoo321/mimir-rag.git
-cd mimir-rag
-uv sync --extra dev
-uv run mimir-rag --help
-```
-
-Follow the [local verification commands](docs/verification.md#local-verification) for lint, formatting, types, synthetic tests, wheel/sdist builds, and manifest validation. Offline tests do not read personal books or call paid endpoints. Genuine local-weight checks need model files and an authorized source; optional Anthropic checks additionally need separate credentials.
-
-| Phase | Artifacts |
-| --- | --- |
-| 1. Architectural blueprint | [Architecture](docs/architecture.md) defines topology, processing, and privacy; [schema](docs/schema.md) defines persistence and retrieval |
-| 2. Complete core codebase | [Configuration](src/mimir_rag/config.py), [ingestion](src/mimir_rag/ingestor.py), [vector store](src/mimir_rag/vector_store.py), [generation](src/mimir_rag/generator.py), and [CLI](src/mimir_rag/main.py) |
-| 3. Advanced system prompts | [Exact synthesis and grounding-review prompts](docs/prompts.md), with structured output contracts |
-| 4. Verification and edge cases | [Verification playbook](docs/verification.md) for checks, failure modes, and recovery; [tests](tests) for executable offline contracts |
+See [development and release](docs/release.md), [feature verification](docs/feature-map.md), [architecture](docs/architecture.md), [schema](docs/schema.md) and [prompts](docs/prompts.md).
 
 License: [MIT](LICENSE). Bundled tokenizer attribution: [third-party notices](THIRD_PARTY_NOTICES.md).

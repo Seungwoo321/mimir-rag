@@ -75,11 +75,9 @@ def read_private_json(path: Path) -> Any:
 
 
 class EvidenceSessions:
-    """Local integrity binding; a user-owned file is not authenticated agent identity."""
-
     def __init__(self, generator: Generator) -> None:
         self.generator = generator
-        self.directory = generator.settings.db_path.parent / "evidence-sessions"
+        self.directory = generator.settings.library.parent / "evidence-sessions"
 
     def _binding(self) -> str:
         return _digest(self.generator.settings.model_dump(mode="json"))

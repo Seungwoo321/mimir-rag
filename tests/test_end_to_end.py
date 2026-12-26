@@ -166,6 +166,7 @@ def test_real_cli_library_lifecycle_with_precise_citations(
     synthesis: str,
 ) -> None:
     wire = configure(tmp_path, monkeypatch, synthesis)
+    invoke(capsys, ["init"])
     path = tmp_path / "systems (handbook).md"
     text = manuscript()
     path.write_text(text, encoding="utf-8")
@@ -248,6 +249,7 @@ def test_local_embedding_failure_preserves_last_cli_document_generation(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     wire = configure(tmp_path, monkeypatch, "anthropic")
+    invoke(capsys, ["init"])
     path = tmp_path / "synthetic.md"
     path.write_text(manuscript(), encoding="utf-8")
     invoke(capsys, ["ingest", str(path)])
@@ -272,6 +274,7 @@ def test_http_forged_source_cannot_reach_cli_answer_or_review(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     wire = configure(tmp_path, monkeypatch, "anthropic")
+    invoke(capsys, ["init"])
     path = tmp_path / "synthetic.md"
     path.write_text(manuscript(), encoding="utf-8")
     invoke(capsys, ["ingest", str(path)])
@@ -282,3 +285,40 @@ def test_http_forged_source_cannot_reach_cli_answer_or_review(
     assert answer["source_ids"] == []
     assert "forged-source" not in answer["markdown"]
     assert [body["model"] for body in wire.completion_calls] == ["claude-offline-synthesis"]
+
+
+def test_shared_retrieval(tmp_path: Path, monkeypatch, capsys):
+    wire = configure(tmp_path, monkeypatch, "anthropic")
+    monkeypatch.setenv("MIMIR_EMBEDDING_LOCAL_FILES_ONLY", "true")
+    library = Path(os.environ["MIMIR_DB_PATH"])
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    monkeypatch.chdir(first)
+    assert invoke(capsys, ["init"])["database"] == str(library)
+    source = first / "research.md"
+    source.write_text(manuscript())
+    indexed = invoke(capsys, ["ingest", source.name, "--rights", "Synthetic"])
+    question = ["retrieve", "--json", "--", "How does feedback work?"]
+    result = invoke(capsys, question)
+    assert result["status"] == "awaiting_proposal"
+    monkeypatch.chdir(second)
+    monkeypatch.setenv("MIMIR_DB_PATH", str(second / "wrong"))
+    prefix = ["--db", str(library)]
+    assert invoke(capsys, [*prefix, "doctor"])["database"] == str(library)
+    (document,) = invoke(capsys, [*prefix, "list"])
+    assert document["id"] == indexed["document_id"]
+    assert document["rights"] == "Synthetic"
+    shared = invoke(capsys, [*prefix, *question])
+    assert shared["sources"] == result["sources"]
+    assert shared["sources"][0]["source_uri"] == source.as_uri()
+    for record in shared["payload"]["evidence"]:
+        assert source.read_text()[record["char_start"] : record["char_end"]] == record["text"]
+    assert cli.main(["list"]) == 2
+    assert "Library not found" in capsys.readouterr().err
+    assert not list(second.iterdir())
+    wire.embedding_failure = True
+    failed = invoke(capsys, [*prefix, *question], 3)
+    assert failed["reason"] == "embedding_provider_failure"
+    assert not wire.calls
+    assert list(tmp_path.rglob("*.sqlite3")) == [library]

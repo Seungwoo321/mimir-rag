@@ -15,8 +15,6 @@ MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 
 
 class ClaudeCodeClient:
-    """Tool-free Claude Code structured inference using its own supported authentication."""
-
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
@@ -44,6 +42,8 @@ class ClaudeCodeClient:
                 "CLAUDECODE",
                 "OPENAI_API_KEY",
                 "OPENAI_BASE_URL",
+                "ANTHROPIC_API_KEY",
+                "MIMIR_DB_PATH",
                 "ANTHROPIC_BASE_URL",
                 "ANTHROPIC_AUTH_TOKEN",
                 "CLAUDE_CODE_USE_BEDROCK",
@@ -167,6 +167,5 @@ class ClaudeCodeClient:
         except TimeoutError:
             send(signal.SIGKILL)
             await process.wait()
-        # A reaped parent can leave descendants holding inherited output pipes.
         if os.name == "posix":
             send(signal.SIGKILL)

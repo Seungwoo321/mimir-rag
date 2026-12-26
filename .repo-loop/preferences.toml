@@ -1,0 +1,28 @@
+enabled = true
+feature_map = true
+
+[options.visual_assets]
+enabled = true
+guidance = [
+  "Where visual identity is part of the shipped experience, include a deliberate logo and the assets required by its real entry points. Use the product's visual system; don't add placeholder branding to satisfy a checklist.",
+]
+
+[options.comments]
+enabled = true
+guidance = [
+  "Disallow explanatory source comments by default. Before retaining an indispensable fact that code cannot express, make at least five distinct attempts to diagnose, fix and verify the underlying design or code. A marker never grants an exception.",
+]
+
+[options.release_branches]
+enabled = true
+guidance = [
+  "Use release/vX.Y.Z for the planned version. Base work branches and their PRs on that release, then promote the verified candidate to the official branch only with explicit approval.",
+]
+
+[options.github_issues]
+enabled = true
+guidance = ["Use the bug or improvement template for GitHub issues, including issues filed by agents."]
+
+[options.release_notes]
+enabled = true
+guidance = ["Write customer-facing release notes for each independently released product."]

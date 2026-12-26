@@ -39,6 +39,8 @@ async def test_literal_stdin_safe_tools_schema_and_clean_environment(
     forbidden = [
         "OPENAI_API_KEY",
         "OPENAI_BASE_URL",
+        "ANTHROPIC_API_KEY",
+        "MIMIR_DB_PATH",
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_AUTH_TOKEN",
         "CLAUDE_CODE_USE_BEDROCK",
@@ -53,7 +55,7 @@ async def test_literal_stdin_safe_tools_schema_and_clean_environment(
         monkeypatch,
         "data={'args':sys.argv[1:],'stdin':sys.stdin.read(),'cwd':os.getcwd(),"
         "'env':{k:v for k,v in os.environ.items() if k.startswith(('OPENAI','ANTHROPIC_BASE',"
-        "'ANTHROPIC_AUTH','CLAUDE_CODE_USE')) or k=='CLAUDECODE'}}\n"
+        "'ANTHROPIC_AUTH','ANTHROPIC_API','MIMIR_DB','CLAUDE_CODE_USE')) or k=='CLAUDECODE'}}\n"
         "open(os.environ['MIMIR_CAPTURE'],'w').write(json.dumps(data))\n"
         f"print({json.dumps(json.dumps(SUCCESS))})\n",
     )

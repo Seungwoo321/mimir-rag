@@ -2,21 +2,7 @@
 
 ## Local verification
 
-Run from the repository root:
-
-```bash
-uv sync --extra dev
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src
-uv run pytest -q
-uv run python -m build
-uv run python scripts/validate_package.py
-claude plugin validate .claude-plugin/marketplace.json --strict
-claude plugin validate .claude-plugin/plugin.json --strict
-claude plugin validate commands --strict
-claude plugin validate skills --strict
-```
+Follow [development and release](release.md) and the [feature map](feature-map.md).
 
 Tests use synthetic documents and deterministic embedding/synthesis doubles. Provider HTTP tests use mock transports and validate actual request payloads, timeout retries, refusal handling, and output decoding. They never read a user's books, discover secrets, or call a paid endpoint. A passing offline suite establishes application contracts, not current provider availability or model grounding accuracy on arbitrary books.
 

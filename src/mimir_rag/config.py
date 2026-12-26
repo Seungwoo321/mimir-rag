@@ -11,15 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, m
 from .errors import ConfigurationError
 
 
-def _default_db_path() -> Path:
-    base = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
-    return base / "mimir-rag" / "library.sqlite3"
-
-
 class Settings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", validate_default=True)
 
-    db_path: Path = Field(default_factory=_default_db_path)
+    db_path: Path | None = None
     anthropic_api_key: SecretStr | None = Field(default=None, exclude=True, repr=False)
     embedding_model: Literal["intfloat/multilingual-e5-small"] = "intfloat/multilingual-e5-small"
     embedding_revision: Literal["614241f622f53c4eeff9890bdc4f31cfecc418b3"] = (
@@ -69,8 +64,21 @@ class Settings(BaseModel):
         for model in (self.synthesis_model, self.verification_model):
             if model is not None and not model.startswith("claude-"):
                 raise ValueError("Synthesis and verification models must be Claude models.")
-        object.__setattr__(self, "db_path", self.db_path.expanduser().absolute())
+        if self.db_path is not None:
+            try:
+                path = self.db_path.expanduser()
+            except RuntimeError:
+                raise ValueError("Cannot expand library path.") from None
+            if not path.is_absolute() or ".." in path.parts:
+                raise ValueError("Select an absolute library path without parent traversal.")
+            object.__setattr__(self, "db_path", path)
         return self
+
+    @property
+    def library(self) -> Path:
+        if self.db_path is None:
+            raise ConfigurationError("Select a library with --db or MIMIR_DB_PATH.")
+        return self.db_path
 
     @property
     def embedding_fingerprint(self) -> str:
@@ -100,17 +108,23 @@ class Settings(BaseModel):
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
     @classmethod
-    def from_env(cls) -> Self:
+    def from_env(cls, *, db_override: str | None = None) -> Self:
         values: dict[str, object] = {}
         for field in cls.model_fields:
             key = field.upper() if field.endswith("api_key") else f"MIMIR_{field.upper()}"
             if key in os.environ:
                 values[field] = os.environ[key]
+        selection = db_override if db_override is not None else os.environ.get("MIMIR_DB_PATH")
+        if not selection or not selection.strip():
+            raise ConfigurationError("Select a library with --db or MIMIR_DB_PATH.")
+        values["db_path"] = selection
         if values.get("synthesis_provider") == "anthropic" and "synthesis_model" not in values:
             values["synthesis_model"] = "claude-haiku-4-5-20251001"
         try:
             return cls.model_validate(values)
         except ValidationError as exc:
+            if any(not error["loc"] for error in exc.errors()):
+                raise ConfigurationError("Check library path and MIMIR_ settings.") from None
             fields = ", ".join(".".join(str(p) for p in item["loc"]) for item in exc.errors())
             raise ConfigurationError(
                 f"Invalid settings: {fields}. Check MIMIR_ environment values."

@@ -75,7 +75,7 @@ _SCHEMA = (
 class VectorStore:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.path = settings.db_path
+        self.path = settings.library
         self._initialized = False
 
     async def _run(self, operation: Callable[[], _T]) -> _T:
@@ -99,8 +99,8 @@ class VectorStore:
 
         return await asyncio.to_thread(guarded)
 
-    async def initialize(self) -> None:
-        await self._run(self._initialize)
+    async def initialize(self, *, create: bool = True) -> None:
+        await self._run(lambda: self._initialize(create))
 
     def _check_path(self) -> None:
         for path in (self.path, *self.path.parents):
@@ -135,8 +135,21 @@ class VectorStore:
             if os.name == "posix" and info.st_uid != os.getuid():
                 raise StoreError("Database must be owned by the current user.")
 
+    def _wal_without_sidecars(self) -> bool:
+        if os.path.lexists(f"{self.path}-wal") or os.path.lexists(f"{self.path}-shm"):
+            return False
+        with self.path.open("rb") as database:
+            header = database.read(20)
+        return header.startswith(b"SQLite format 3\0") and header[18:] == b"\x02\x02"
+
     def _connect(self, mode: str = "rw") -> sqlite3.Connection:
         self._check_path()
+        if mode == "ro" and self._wal_without_sidecars():
+            with closing(self._connect("ro&immutable=1")) as snapshot:
+                self._validate(snapshot)
+            conn = self._connect()
+            conn.execute("PRAGMA query_only=ON")
+            return conn
         conn = sqlite3.connect(
             self.path.as_uri() + f"?mode={mode}",
             uri=True,
@@ -216,7 +229,6 @@ class VectorStore:
                 except BaseException:
                     conn.execute("ROLLBACK")
                     raise
-            # Atomic publication preserves a concurrent initializer's complete database.
             try:
                 os.link(temporary, self.path, follow_symlinks=False)
             except FileExistsError:
@@ -226,16 +238,17 @@ class VectorStore:
             temporary.unlink(missing_ok=True)
             Path(str(temporary) + "-journal").unlink(missing_ok=True)
 
-    def _initialize(self) -> None:
+    def _initialize(self, create: bool) -> None:
         with _LOCK_REGISTRY:
             lock = _INITIALIZATION_LOCKS.setdefault(self.path, threading.Lock())
         with lock:
             if self._initialized:
                 return
+            if not create and not self.path.is_file():
+                raise StoreError("Library not found. Check the path or use init for a new library.")
             self._check_path()
-            if not self.path.exists():
+            if create and not self.path.exists():
                 self._create()
-            # Inspect an existing file read-only before permissions or persistent WAL configuration.
             with closing(self._connect("ro")) as conn:
                 self._validate(conn, integrity=True)
             if os.name == "posix":

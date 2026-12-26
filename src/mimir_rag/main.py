@@ -22,13 +22,15 @@ from .vector_store import VectorStore
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mimir-rag",
+        allow_abbrev=False,
         description=(
             "Local personal-library retrieval and host-agent grounded answer verification."
         ),
     )
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--db", type=Path, help="Library path; overrides MIMIR_DB_PATH.")
+    parser.add_argument("--db", help="Library path; overrides MIMIR_DB_PATH.")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init", help="Initialize an explicitly selected private library.")
     ingest = commands.add_parser("ingest", help="Index authorized PDF, UTF-8 text or Markdown.")
     ingest.add_argument("path", type=Path)
     ingest.add_argument("--title")
@@ -57,24 +59,16 @@ def _parser() -> argparse.ArgumentParser:
 
 
 async def _run(args: argparse.Namespace) -> int:
-    settings = Settings.from_env()
-    if args.db is not None:
-        settings = Settings.model_validate(
-            {
-                **settings.model_dump(),
-                "db_path": args.db,
-                "anthropic_api_key": settings.anthropic_api_key,
-            }
-        )
+    settings = Settings.from_env(db_override=args.db)
     store = VectorStore(settings)
-    await store.initialize()
+    await store.initialize(create=args.command == "init")
     payload: Any
-    if args.command == "doctor":
+    if args.command in {"doctor", "init"}:
         payload = {
             "version": __version__,
             "python": sys.version.split()[0],
             "sqlite": sqlite3.sqlite_version,
-            "database": str(settings.db_path),
+            "database": str(settings.library),
             "embedding_provider": "local",
             "embedding_model": settings.embedding_model,
             "embedding_dimensions": settings.embedding_dimensions,

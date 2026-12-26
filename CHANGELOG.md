@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Select an existing library explicitly with an absolute `--db` path or `MIMIR_DB_PATH` in each workspace. Existing indexes remain compatible. Only `init` creates a library in the CLI.
+- Use `retrieve` with cached embeddings for local evidence. Default Claude Code synthesis no longer inherits the separate Anthropic API key or library path.
+
 ## 0.2.0 — 2026-10-02
 
 - Replace cloud embeddings with pinned local multilingual E5 inference and complete bounded-window aggregation.

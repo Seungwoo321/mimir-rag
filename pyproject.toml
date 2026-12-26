@@ -46,7 +46,7 @@ packages = ["src/mimir_rag"]
 "THIRD_PARTY_NOTICES.md" = "mimir_rag/data/THIRD_PARTY_NOTICES.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/skills", "/commands", "/scripts", "/.claude-plugin", "/.codex-plugin", "/.agents", "/README.md", "/CHANGELOG.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/pyproject.toml", "/uv.lock", "/.env.example"]
+include = ["/src", "/tests", "/docs", "/skills", "/commands", "/scripts", "/.claude-plugin", "/.codex-plugin", "/.agents/plugins", "/README.md", "/CHANGELOG.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/pyproject.toml", "/uv.lock", "/.env.example"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

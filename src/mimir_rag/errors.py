@@ -1,26 +1,26 @@
 class MimirError(Exception):
-    """A safe, actionable error suitable for a CLI diagnostic."""
+    pass
 
 
 class ConfigurationError(MimirError):
-    """Invalid runtime configuration."""
+    pass
 
 
 class DocumentError(MimirError):
-    """Source parsing or provenance validation failed."""
+    pass
 
 
 class ProviderError(MimirError):
-    """A provider request failed or returned invalid evidence."""
+    pass
 
 
 class StoreError(MimirError):
-    """Local persistence or retrieval failed."""
+    pass
 
 
 class EmbeddingSpaceError(StoreError):
-    """The operation uses a different embedding space from the library."""
+    pass
 
 
 class GroundingError(MimirError):
-    """A generated claim cannot be accepted against the retrieved evidence."""
+    pass

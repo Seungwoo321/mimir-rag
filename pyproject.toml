@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.33"]
 build-backend = "hatchling.build"
 
 [project]
@@ -11,20 +11,22 @@ requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Seungwoo321" }]
 dependencies = [
+  "huggingface-hub>=2.8,<3",
   "httpx>=0.28,<1",
-  "numpy>=2.1,<2.4",
+  "numpy>=2.1,<3",
   "pydantic>=2.10,<3",
-  "pypdf[fonts]>=6.19,<7",
+  "pypdf[fonts]>=7.4.2,<8",
   "PyYAML>=6,<7",
   "tiktoken>=0.9,<1",
   "torch>=2.6,<3",
-  "transformers>=4.48,<5",
+  "transformers>=5.27.1,<6",
   "safetensors>=0.5,<1",
 ]
 
 [project.optional-dependencies]
 dev = [
   "build>=1.2",
+  "hatchling>=1.33",
   "mypy>=1.15",
   "pytest>=8,<10",
   "pytest-asyncio>=0.25,<2",
@@ -46,10 +48,11 @@ packages = ["src/mimir_rag"]
 "THIRD_PARTY_NOTICES.md" = "mimir_rag/data/THIRD_PARTY_NOTICES.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/skills", "/commands", "/scripts", "/.claude-plugin", "/.codex-plugin", "/.agents/plugins", "/README.md", "/CHANGELOG.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/pyproject.toml", "/uv.lock", "/.env.example"]
+include = ["/.python-version", "/src", "/tests", "/docs", "/skills", "/commands", "/scripts", "/.claude-plugin", "/.codex-plugin", "/.agents/plugins", "/README.md", "/CHANGELOG.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/pyproject.toml", "/uv.lock", "/.env.example"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src"]
 

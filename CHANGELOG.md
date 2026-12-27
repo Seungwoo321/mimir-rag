@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update local inference for Transformers 5 and PDF extraction for pypdf 7. The pinned E5 model and window pooling stay unchanged. Re-ingesting a PDF rebuilds its index if decoded text changes.
+
 - Select an existing library explicitly with an absolute `--db` path or `MIMIR_DB_PATH` in each workspace. Existing indexes remain compatible. Only `init` creates a library in the CLI.
 - Use `retrieve` with cached embeddings for local evidence. Default Claude Code synthesis no longer inherits the separate Anthropic API key or library path.
 

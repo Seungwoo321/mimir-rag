@@ -10,15 +10,17 @@
 
 ## 개발 환경과 검사
 
-Git 루트에서 Python 3.11.4 이상(안전한 tar 추출 지원), FTS5가 있는 SQLite와 uv를 사용한다. 기존 변경과 stash를 먼저 확인한다. [개발 환경 관리](../.agents/skills/manage-dev-environment/SKILL.md)에 따라 Python 작업이 필요할 때만 준비한다. 기존 .venv가 이 저장소의 사용 가능한 환경인지 먼저 확인한다. 아래 명령은 설치된 Python과 공용 uv 캐시를 사용하고, .venv가 없으면 생성한다. 매번 다시 설치하지 않도록 기존 빌드 백엔드는 유지한다.
+개발 기준은 [.python-version](../.python-version)의 Python 3.15.3, FTS5를 지원하는 SQLite와 uv(검증 버전 0.14.0)다. 공개 런타임은 Python 3.11 이상을 지원한다. NumPy 2.5는 Python 3.12 이상을 요구하므로 3.11에서는 잠금 파일의 2.4 계열을 사용한다.
+
+Git 루트에서 변경과 stash를 확인하고 [개발 환경 관리](../.agents/skills/manage-dev-environment/SKILL.md)에 따라 이 워크트리 전용 .venv를 준비한다. 기존 환경이 다른 Python 버전이거나 링크면 아래 명령을 실행하지 않는다. 지정 버전의 Python을 먼저 준비한다. 빌드 백엔드도 dev 잠금에 포함된다.
 
 ```sh
-UV_PROJECT_ENVIRONMENT=.venv uv sync --locked --extra dev --inexact --offline --no-python-downloads &&
-uv pip install --python .venv/bin/python --offline --no-python-downloads 'hatchling>=1.27' &&
+UV_PROJECT_ENVIRONMENT=.venv uv sync --python "$(cat .python-version)" --locked --extra dev --inexact --offline --no-python-downloads &&
+.venv/bin/python -I -c 'import platform, pathlib, sys; assert platform.python_version() == pathlib.Path(".python-version").read_text().strip() and pathlib.Path(sys.prefix) == pathlib.Path(".venv").resolve()' &&
 .venv/bin/python scripts/run.py --version
 ```
 
-캐시가 부족하면 멈춘다. 패키지 다운로드가 허용된 경우에만 두 명령에서 `--offline`을 빼고 실행한다. 잠금 불일치는 별도로 해결한다.
+캐시가 부족하면 멈춘다. 패키지 다운로드가 허용된 경우에만 `--offline`을 빼고 실행한다. 잠금 불일치는 별도로 해결한다.
 
 - 기본 검사는 `.venv/bin/python scripts/check.py`로 실행한다. Python 주석과 독립 문자열, Ruff, 엄격한 mypy, 패키지 계약, 전체 합성 테스트, sdist와 그 소스로 만든 wheel을 검사한다.
 - 배포 전에는 위 명령에 `--hosts`를 붙인다. Claude CLI로 새 sdist의 marketplace, plugin, commands, skills를 각각 엄격 모드로 검증한다. Git 루트의 CLAUDE.md는 기여자용이다. 루트 매니페스트를 직접 검사하면 이 파일이 설치 시 로드되지 않는다는 경고가 발생한다. 배포 기능은 commands와 skills에 둔다. Codex marketplace와 플러그인 선언도 같은 버전과 로컬 소스를 가리켜야 한다.

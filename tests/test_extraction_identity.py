@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.t2CharStringPen import T2CharStringPen
-from pypdf import PdfWriter
+from pypdf import PageObject, PdfWriter
 from pypdf.generic import (
     ArrayObject,
     DictionaryObject,
@@ -100,8 +100,6 @@ def test_embedded_cff_custom_encoding_preserves_unicode(
 async def test_decoder_upgrade_reindexes_same_source_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import pypdf._font as pdf_font
-
     path = tmp_path / "font.pdf"
     custom_cff_pdf(path)
     source_hash = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -109,12 +107,12 @@ async def test_decoder_upgrade_reindexes_same_source_bytes(
     store = VectorStore(settings)
     async with Embeddings(settings) as provider:
         engine = Ingestor(settings, store, provider)
-        monkeypatch.setattr(pdf_font, "HAS_FONTTOOLS", False)
-        first = await engine.ingest(path)
+        with monkeypatch.context() as legacy:
+            legacy.setattr(PageObject, "extract_text", lambda page: "A")
+            first = await engine.ingest(path)
         original = await store.get_document(first.document_id)
         assert original is not None and original.content_hash == source_hash
         assert provider.calls == [["A"]]
-        monkeypatch.setattr(pdf_font, "HAS_FONTTOOLS", True)
         changed = await engine.ingest(path)
         current = await store.get_document(first.document_id)
         assert current is not None

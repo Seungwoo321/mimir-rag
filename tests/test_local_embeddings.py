@@ -13,12 +13,17 @@ from mimir_rag.local_embeddings import LocalEmbeddingEngine
 
 
 class Tokenizer:
+    bos_token_id = 998
+    eos_token_id = 1000
+
     def __init__(self) -> None:
         self.prefixes: list[str] = []
         self.coverage: list[int] = []
 
     def encode(self, text: str, **options: Any) -> list[int]:
         if text in {"query: ", "passage: "}:
+            if options["add_special_tokens"]:
+                return [998, 900, 1000]
             self.prefixes.append(text)
             return [900]
         assert options.get("truncation") is False
@@ -27,19 +32,11 @@ class Tokenizer:
     def num_special_tokens_to_add(self, **options: Any) -> int:
         return 2
 
-    def build_inputs_with_special_tokens(self, tokens: list[int]) -> list[int]:
-        return [999] + tokens + [999]
-
-    def prepare_for_model(self, tokens: list[int], **options: Any) -> dict[str, list[int]]:
-        assert options["truncation"] is False
-        assert options["return_special_tokens_mask"] is False
-        self.coverage.extend(tokens[1:])
-        return {
-            "input_ids": [999] + tokens + [999],
-            "attention_mask": [1] * (len(tokens) + 2),
-        }
-
     def pad(self, features: list[dict[str, list[int]]], **options: Any) -> dict[str, torch.Tensor]:
+        for feature in features:
+            ids = feature["input_ids"]
+            assert ids[:2] == [998, 900] and ids[-1] == 1000
+            self.coverage.extend(ids[2:-1])
         width = max(len(feature["input_ids"]) for feature in features)
         return {
             key: torch.tensor(
@@ -185,6 +182,12 @@ def test_loader_pins_weights_disallows_remote_code_and_caches_model(
 
     def cached(**options: Any) -> str:
         assert options["local_files_only"] is True
+        assert set(options["allow_patterns"]) == {
+            "config.json",
+            "model.safetensors",
+            "tokenizer.json",
+            "tokenizer_config.json",
+        }
         assert options["repo_id"] == "intfloat/multilingual-e5-small"
         assert options["revision"] == "614241f622f53c4eeff9890bdc4f31cfecc418b3"
         return "/synthetic-cache/pinned"
@@ -215,12 +218,12 @@ def test_unavailable_explicit_device_fails_before_model_download(
         LocalEmbeddingEngine(Settings(embedding_device="mps"))._load()
 
 
-async def test_real_fast_tokenizer_integer_windows_do_not_request_unsupported_masks() -> None:
+async def test_real_fast_tokenizer_windows_preserve_e5_ids_and_masks() -> None:
     from tokenizers import Tokenizer as BackendTokenizer
     from tokenizers.models import WordLevel
     from tokenizers.pre_tokenizers import Whitespace
     from tokenizers.processors import TemplateProcessing
-    from transformers import XLMRobertaTokenizerFast
+    from transformers import XLMRobertaTokenizer
 
     backend = BackendTokenizer(
         WordLevel(
@@ -241,13 +244,25 @@ async def test_real_fast_tokenizer_integer_windows_do_not_request_unsupported_ma
     backend.post_processor = TemplateProcessing(
         single="<s> $A </s>", special_tokens=[("<s>", 0), ("</s>", 2)]
     )
-    tokenizer = XLMRobertaTokenizerFast(tokenizer_object=backend)
+    tokenizer = XLMRobertaTokenizer(tokenizer_object=backend)
     assert tokenizer.num_special_tokens_to_add(pair=False) == 2
-    with pytest.raises(AssertionError):
-        tokenizer.prepare_for_model([7], return_special_tokens_mask=True)
     instance = engine()
     instance._tokenizer = tokenizer
+    rows = []
+    pad = tokenizer.pad
+
+    def capture(features: list[dict[str, list[int]]], **options: Any) -> Any:
+        rows.extend(feature["input_ids"] for feature in features)
+        assert all(
+            feature["attention_mask"] == [1] * len(feature["input_ids"]) for feature in features
+        )
+        return pad(features, **options)
+
+    tokenizer.pad = capture
     vectors = await instance.embed(["hello " * 200, "hello"], purpose="query")
+    assert rows[-1] == tokenizer.encode("query: hello")
+    assert all(row[:3] == [0, 4, 5] and row[-1] == 2 for row in rows)
+    assert [token for row in rows[:-1] for token in row[3:-1]] == [7] * 200
     assert len(vectors) == 2
     assert all(
         math.sqrt(sum(number * number for number in vector)) == pytest.approx(1)
@@ -255,3 +270,11 @@ async def test_real_fast_tokenizer_integer_windows_do_not_request_unsupported_ma
     )
     assert len(instance._model.batches) >= 4
     assert all(rows <= 2 and width <= 32 for rows, width in instance._model.batches)
+
+
+async def test_unexpected_special_token_layout_stops_before_inference() -> None:
+    instance = engine()
+    instance._tokenizer.eos_token_id = 0
+    with pytest.raises(ProviderError, match="special token layout"):
+        await instance.embed(["1 2"])
+    assert not instance._model.batches

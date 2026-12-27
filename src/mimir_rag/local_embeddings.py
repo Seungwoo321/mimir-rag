@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Sequence
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from .config import Settings
 from .errors import ProviderError
@@ -25,11 +25,6 @@ class LocalEmbeddingEngine:
         from huggingface_hub import snapshot_download
         from transformers import AutoModel, AutoTokenizer
 
-        options = {
-            "revision": self.settings.embedding_revision,
-            "trust_remote_code": False,
-            "local_files_only": self.settings.embedding_local_files_only,
-        }
         device = self.settings.embedding_device
         if device == "auto":
             device = "mps" if torch.backends.mps.is_available() else "cpu"
@@ -38,10 +33,29 @@ class LocalEmbeddingEngine:
         model_path: str = self.settings.embedding_model
         if self.settings.embedding_local_files_only:
             model_path = snapshot_download(
-                repo_id=model_path, revision=self.settings.embedding_revision, local_files_only=True
+                repo_id=model_path,
+                revision=self.settings.embedding_revision,
+                local_files_only=True,
+                allow_patterns=[
+                    "config.json",
+                    "model.safetensors",
+                    "tokenizer.json",
+                    "tokenizer_config.json",
+                ],
             )
-        tokenizer = cast(Any, AutoTokenizer).from_pretrained(model_path, **options)
-        model = AutoModel.from_pretrained(model_path, use_safetensors=True, **options)
+        tokenizer = AutoTokenizer.from_pretrained(
+            model_path,
+            revision=self.settings.embedding_revision,
+            trust_remote_code=False,
+            local_files_only=self.settings.embedding_local_files_only,
+        )
+        model = AutoModel.from_pretrained(
+            model_path,
+            revision=self.settings.embedding_revision,
+            trust_remote_code=False,
+            local_files_only=self.settings.embedding_local_files_only,
+            use_safetensors=True,
+        )
         model.eval()
         model.to(device)
         self._tokenizer, self._model, self._torch, self._device = tokenizer, model, torch, device
@@ -80,14 +94,17 @@ class LocalEmbeddingEngine:
     def _encode(self, texts: list[str], purpose: str) -> list[list[float]]:
         self._load()
         tokenizer, model, torch = self._tokenizer, self._model, self._torch
-        prefix = tokenizer.encode(
-            "query: " if purpose == "query" else "passage: ", add_special_tokens=False
-        )
-        capacity = (
-            self.settings.embedding_window_tokens
-            - tokenizer.num_special_tokens_to_add(pair=False)
-            - len(prefix)
-        )
+        label = "query: " if purpose == "query" else "passage: "
+        prefix = tokenizer.encode(label, add_special_tokens=False)
+        start_id, end_id = tokenizer.bos_token_id, tokenizer.eos_token_id
+        if (
+            start_id is None
+            or end_id is None
+            or tokenizer.num_special_tokens_to_add(pair=False) != 2
+            or tokenizer.encode(label, add_special_tokens=True) != [start_id, *prefix, end_id]
+        ):
+            raise ProviderError("Unexpected E5 special token layout.")
+        capacity = self.settings.embedding_window_tokens - 2 - len(prefix)
         if capacity <= 0:
             raise ProviderError("Embedding window leaves no content capacity.")
         sums = torch.zeros((len(texts), self.settings.embedding_dimensions), device=self._device)
@@ -96,24 +113,8 @@ class LocalEmbeddingEngine:
         def flush() -> None:
             features = []
             for _owner, window in pending:
-                feature = tokenizer.prepare_for_model(
-                    prefix + window,
-                    add_special_tokens=True,
-                    truncation=False,
-                    return_attention_mask=True,
-                    return_special_tokens_mask=False,
-                )
-                expected_ids = tokenizer.build_inputs_with_special_tokens(prefix + window)
-                expected_length = (
-                    len(prefix) + len(window) + tokenizer.num_special_tokens_to_add(pair=False)
-                )
-                if (
-                    feature["input_ids"] != expected_ids
-                    or len(expected_ids) != expected_length
-                    or feature["attention_mask"] != [1] * expected_length
-                ):
-                    raise ProviderError("Embedding window token coverage mismatch.")
-                features.append(feature)
+                ids = [start_id, *prefix, *window, end_id]
+                features.append({"input_ids": ids, "attention_mask": [1] * len(ids)})
             padded = tokenizer.pad(features, padding=True, return_tensors="pt")
             inputs = {key: value.to(self._device) for key, value in padded.items()}
             mask_tensor = inputs["attention_mask"]
